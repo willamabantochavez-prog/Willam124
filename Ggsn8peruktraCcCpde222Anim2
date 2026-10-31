@@ -27,13 +27,15 @@ task.wait(0.1)
 
 -- ═══ CONFIG ═══
 local CF="eclipse_v5_leaker.json"
-local cfg={sniper=true,autoType=false,autoSubmit=true,submitAfter=3,retypeInvalid=false,riddleSolver=true,learnSammyBrain=false,fallbackGuesser=false,learnedFactsV1={},redeemDelay=0.05,autoBuy=false,anchor=false,anchorKey="Z",antiRagdoll=false,snow=true,antiLag=false,antiLagUltra=false,optimize=false,scale=0.67,bg=1,v3x=0.5,v3y=0.12,mascot=true,v2AutoRedeem=false,v2AutoRiddle=false,v2AutoMode=false,v2PartsMode=false,v2Parts=3,v2LearnFacts=false,v2Fallback=false,v2FallbackDelay=0.55}
+local cfg={sniper=true,autoType=false,autoSubmit=true,submitAfter=3,numberAutoType=false,autoSubmitOnNumber=false,riddleSolver=true,learnSammyBrain=false,fallbackGuesser=false,learnedFactsV1={},redeemDelay=0.05,autoBuy=false,anchor=false,anchorKey="Z",antiRagdoll=false,snow=true,antiLag=false,antiLagUltra=false,optimize=false,scale=0.67,bg=1,v3x=0.5,v3y=0.12,mascot=true,v2AutoRedeem=false,v2AutoRiddle=false,v2AutoMode=false,v2PartsMode=false,v2Parts=3,v2LearnFacts=false,v2Fallback=false,v2FallbackDelay=0.55}
 pcall(function() if type(isfile)=="function" and isfile(CF) then local d=HS:JSONDecode(readfile(CF)) if type(d)=="table" then for k,v in pairs(d) do if cfg[k]~=nil and type(cfg[k])==type(v) then cfg[k]=v end end cfg.submitAfter=math.clamp(math.floor(tonumber(cfg.submitAfter) or 3),1,5) cfg.redeemDelay=math.clamp(tonumber(cfg.redeemDelay) or 0.05,0.01,3.00) cfg.v2Parts=math.clamp(math.floor(tonumber(cfg.v2Parts) or 3),1,12) end end end)
 -- Only one V1 mode is active at a time. Old V2 saved options are deliberately ignored.
 cfg.v2AutoRedeem=false; cfg.v2AutoRiddle=false; cfg.v2AutoMode=false; cfg.v2PartsMode=false
 cfg.v2LearnFacts=false; cfg.v2Fallback=false
 cfg.learnedFactsV1=type(cfg.learnedFactsV1)=="table" and cfg.learnedFactsV1 or {}
 cfg.autoType=cfg.autoType==true; cfg.riddleSolver=cfg.riddleSolver==true
+cfg.numberAutoType=cfg.numberAutoType==true; cfg.autoSubmitOnNumber=cfg.autoSubmitOnNumber==true
+if cfg.numberAutoType or cfg.autoSubmitOnNumber then cfg.autoType=false; cfg.riddleSolver=false end
 if cfg.autoType then cfg.riddleSolver=false end
 local learnedFactsV1=cfg.learnedFactsV1
 local function saveCfg() if type(writefile)~="function" then return end pcall(function() writefile(CF,HS:JSONEncode(cfg)) end) end
@@ -53,7 +55,7 @@ local RiddleEngine -- forward declaration: shared by V1 and V2 riddle solvers
 local answerWithSourcesAI -- shared legacy-database + EclipBrainrotAi resolver
 
 -- ═══ STATE (DEFINED EARLY) ═══
-local S={on=cfg.sniper,seen={},parts={},focused=nil,lastBox=nil,watchedBox=nil,boxConn=nil,boxAncConn=nil,lastNonBlank="",pendingText=nil,pendingBox=nil,pendingUntil=0,pendingToken=0,solvedCount=0,askedCount=0,riddleQueue={},riddleBusy=false,lastRiddleKey="",lastRiddleAt=0,v3Tok=0,fbSend=false,waitKB=nil,anchorPos=nil,anchorConn=nil,anchorRespawn=nil,buyConn=nil,ragdollConn=nil,ragdollCD=0,anchorOn=cfg.anchor,buyOn=cfg.autoBuy,ragdollOn=cfg.antiRagdoll,buyElapsed=0}
+local S={on=cfg.sniper,seen={},parts={},focused=nil,lastBox=nil,watchedBox=nil,boxConn=nil,boxAncConn=nil,pendingText=nil,pendingBox=nil,pendingUntil=0,pendingToken=0,solvedCount=0,askedCount=0,riddleQueue={},riddleBusy=false,lastRiddleKey="",lastRiddleAt=0,v3Tok=0,fbSend=false,waitKB=nil,anchorPos=nil,anchorConn=nil,anchorRespawn=nil,buyConn=nil,ragdollConn=nil,ragdollCD=0,anchorOn=cfg.anchor,buyOn=cfg.autoBuy,ragdollOn=cfg.antiRagdoll,buyElapsed=0}
 
 loadFill.Size=UDim2.new(0.1,0,1,0) loadSub.Text="Loading Aetherion engine..." task.wait(0.05)
 
@@ -4586,9 +4588,14 @@ local function buildMainPanel()
     MainP.Size = UDim2.new(1, 0, 1, 0)
     MainP.BackgroundTransparency = 1
     MainP.BorderSizePixel = 0
-    MainP.ScrollBarThickness = 3
+    MainP.ScrollBarThickness = 4
     MainP.ScrollBarImageColor3 = COLORS.Dim
-    MainP.CanvasSize = UDim2.new(0, 0, 0, 900)
+    MainP.Active = true
+    MainP.ScrollingEnabled = true
+    MainP.ScrollingDirection = Enum.ScrollingDirection.Y
+    MainP.ElasticBehavior = Enum.ElasticBehavior.WhenScrollable
+    MainP.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    MainP.CanvasSize = UDim2.new(0, 0, 0, 0)
     MainP.ZIndex = 5
     MainP.Parent = PanelCont
     tabPanels["MAIN"] = MainP
@@ -4597,8 +4604,11 @@ local function buildMainPanel()
     MPP.PaddingLeft = UDim.new(0, 10)
     MPP.PaddingRight = UDim.new(0, 10)
     MPP.PaddingTop = UDim.new(0, 8)
+    MPP.PaddingBottom = UDim.new(0, 12)
     MPP.Parent = MainP
-    Instance.new("UIListLayout", MainP).Padding = UDim.new(0, 5)
+    local mainLayout = Instance.new("UIListLayout", MainP)
+    mainLayout.Padding = UDim.new(0, 5)
+    mainLayout.SortOrder = Enum.SortOrder.LayoutOrder
 
     -- ─── CODES V1 ───
     mkHeader(MainP, "CODES V1  >")
@@ -4606,6 +4616,10 @@ local function buildMainPanel()
     settingRow(MainP, "Auto Type", cfg.autoType, "AT", function(v)
         cfg.autoType = v
         if v then
+            cfg.numberAutoType = false
+            cfg.autoSubmitOnNumber = false
+            setFeatureToggle("NAT", false)
+            setFeatureToggle("NAS", false)
             cfg.riddleSolver = false
             setFeatureToggle("RD", false)
             if clearCapture then clearCapture() end
@@ -4692,21 +4706,47 @@ local function buildMainPanel()
         if clearCapture then clearCapture() end
     end)
 
-    settingRow(MainP, "Auto Retype Invalid", cfg.retypeInvalid, "RT", function(v)
-        cfg.retypeInvalid = v; saveCfg()
-    end)
-
     mkHeader(MainP, "(AI) RIDDLE SOLVER  >")
     settingRow(MainP, "Riddle Solver", cfg.riddleSolver, "RD", function(v)
         cfg.riddleSolver = v
         if v then
             cfg.autoType = false
+            cfg.numberAutoType = false
+            cfg.autoSubmitOnNumber = false
             setFeatureToggle("AT", false)
+            setFeatureToggle("NAT", false)
+            setFeatureToggle("NAS", false)
             if clearCapture then clearCapture() end
         end
         saveCfg()
         logRich("N Reply: Riddle Solver " .. (v and "ON" or "OFF"))
-        if v then logRich("N Reply: Auto Type OFF (Riddle Solver works independently)") end
+        if v then logRich("N Reply: Code Auto Type OFF (Riddle Solver works independently)") end
+    end)
+
+    mkHeader(MainP, "AUTO SUBMIT & COPY WHEN NUMBER >")
+    settingRow(MainP, "Auto Type", cfg.numberAutoType, "NAT", function(v)
+        cfg.numberAutoType = v
+        if v then
+            cfg.autoType = false
+            setFeatureToggle("AT", false)
+            cfg.riddleSolver = false
+            setFeatureToggle("RD", false)
+            if clearCapture then clearCapture() end
+        end
+        saveCfg()
+        logRich("Number Auto Type " .. (v and "ON" or "OFF"))
+    end)
+    settingRow(MainP, "Auto Submit When Number Detect", cfg.autoSubmitOnNumber, "NAS", function(v)
+        cfg.autoSubmitOnNumber = v
+        if v then
+            cfg.autoType = false
+            setFeatureToggle("AT", false)
+            cfg.riddleSolver = false
+            setFeatureToggle("RD", false)
+            if clearCapture then clearCapture() end
+        end
+        saveCfg()
+        logRich("Auto Submit When Number Detect " .. (v and "ON" or "OFF"))
     end)
 
     -- ─── CONSOLE ───
@@ -5286,9 +5326,8 @@ local function initCoreLogic()
     local function watchBox(box)
         if not box or S.watchedBox == box then return end
         clearBoxWatch(); S.watchedBox = box
-        if box.Text ~= "" then S.lastNonBlank = box.Text end
         S.boxConn = box:GetPropertyChangedSignal("Text"):Connect(function()
-            if box.Text == "" then resetCapture() else S.lastNonBlank = box.Text end
+            if box.Text == "" then resetCapture() end
         end)
         S.boxAncConn = box.AncestryChanged:Connect(function(_, p2) if not p2 then resetCapture(); clearBoxWatch() end end)
     end
@@ -5305,16 +5344,6 @@ local function initCoreLogic()
         task.delay(8, function() if tok == S.pendingToken then clearPending() end end)
     end
 
-    local function restoreRejected(box, text)
-        if not cfg.retypeInvalid or not text or text == "" then return false end
-        RunService.Heartbeat:Wait()
-        local target = codeBoxFn() or box
-        if not target or not visChain(target) then return false end
-        local ok2 = pcall(function() target.Text = text end)
-        if ok2 then S.lastBox = target; watchBox(target) end
-        return ok2
-    end
-
     handleFeedback = function(text, src)
         if not S.pendingText then return end
         if os.clock() > S.pendingUntil then clearPending(); return end
@@ -5328,12 +5357,12 @@ local function initCoreLogic()
         if not rej and not acc then return end
         local prev = S.pendingText
         if acc and not rej then clearPending(); setStatus("VALID - " .. prev, CC.Green); return end
-        local restored = false
-        if cfg.retypeInvalid then restored = restoreRejected(S.pendingBox, prev) end
         clearPending()
-        if restored then setStatus("INVALID - " .. prev .. " (retyped)", "rgb(250,204,90)")
-        else setStatus("INVALID - " .. prev, CC.Red) end
+        setStatus("INVALID - " .. prev, CC.Red)
     end
+
+    -- Number mode is fail-closed: only finishNumberCode may authorize a Submit.
+    local numberSubmitAuthorized = false
 
     typeAndSubmitCode = function(code, submitNow)
         if not player then return false, "no player" end
@@ -5341,6 +5370,10 @@ local function initCoreLogic()
         if not pGui then return false, "no pg" end
         code = tostring(code or "")
         if code == "" then return false, "empty" end
+        if submitNow ~= false and (cfg.numberAutoType or cfg.autoSubmitOnNumber) and not numberSubmitAuthorized then
+            logRich("Number Auto: blocked unauthorized Submit call", "rgb(250,204,90)")
+            return false, "blocked: Number mode only submits from the digit detector"
+        end
 
         -- Try direct Codes GUI first
         local cg = pGui:FindFirstChild("Codes")
@@ -5367,12 +5400,15 @@ local function initCoreLogic()
                             end
                         end
                     end
-                    if rememberPending then rememberPending(box, code, true) end
+                    if submitNow ~= false and rememberPending then rememberPending(box, code, true) end
                     local setOk=pcall(function() box.Text=code end)
                     task.wait(math.max(0.01, cfg.redeemDelay))
                     if not setOk or box.Text~=code then return false, "textbox rejected code" end
-                    fireBoxFocusLost(box)
-                    if submitNow==false then return true, "pasted in game code box" end
+                    -- Typing-only calls must not fire FocusLost: some game UIs
+                    -- bind FocusLost to their redeem action. Only a real submit
+                    -- request may fire it and activate the Submit button.
+                    if submitNow ~= false then fireBoxFocusLost(box) end
+                    if submitNow==false then return true, "pasted in game code box (typing only; no submit signal)" end
                     if not btn then return false, "pasted, but submit button not found" end
                     if not clickBtn(btn) then return false, "pasted, but executor could not activate submit button" end
                     return true, "pasted and submit activated"
@@ -5380,22 +5416,26 @@ local function initCoreLogic()
             end
         end
 
-        -- Fallback: find any visible code box
-        local btns = {}
-        for _, g in ipairs(pGui:GetChildren()) do
-            if g:IsA("ScreenGui") and g.Enabled and not isOurGui(g) then
-                for _, d in ipairs(g:GetDescendants()) do
-                    if (d:IsA("TextButton") or d:IsA("ImageButton")) and not isOurGui(d) then
-                        local n = d.Name:lower(); local pn = (d.Parent and d.Parent.Name or ""):lower()
-                        if (n:find("code") or n:find("redeem") or pn:find("code") or pn:find("redeem")) and visChain(d) then
-                            btns[#btns + 1] = d
+        -- Fallback: find any visible code box. Typing-only calls must never
+        -- activate UI buttons; otherwise a button whose name contains "code"
+        -- or "redeem" can accidentally submit on every fragment.
+        if submitNow ~= false then
+            local btns = {}
+            for _, g in ipairs(pGui:GetChildren()) do
+                if g:IsA("ScreenGui") and g.Enabled and not isOurGui(g) then
+                    for _, d in ipairs(g:GetDescendants()) do
+                        if (d:IsA("TextButton") or d:IsA("ImageButton")) and not isOurGui(d) then
+                            local n = d.Name:lower(); local pn = (d.Parent and d.Parent.Name or ""):lower()
+                            if (n:find("code") or n:find("redeem") or pn:find("code") or pn:find("redeem")) and visChain(d) then
+                                btns[#btns + 1] = d
+                            end
                         end
                     end
                 end
             end
+            for _, b in ipairs(btns) do clickBtn(b); task.wait(0.05) end
+            task.wait(0.3)
         end
-        for _, b in ipairs(btns) do clickBtn(b); task.wait(0.05) end
-        task.wait(0.3)
 
         local box = nil; local dl = tick() + 3
         while tick() < dl do
@@ -5404,19 +5444,338 @@ local function initCoreLogic()
             task.wait(0.1)
         end
         if not box then return false, "no codebox" end
-        if rememberPending then rememberPending(box, code, true) end
+        if submitNow ~= false and rememberPending then rememberPending(box, code, true) end
         local setOk=pcall(function() box.Text = code end)
         task.wait(math.max(0.01, cfg.redeemDelay))
         if not setOk or box.Text~=code then return false, "fallback textbox rejected code" end
-        fireBoxFocusLost(box)
-        if submitNow==false then return true, "pasted in game code box (fallback)" end
+        -- Never emit FocusLost in typing-only mode; games may submit from that
+        -- event even without a button click.
+        if submitNow ~= false then fireBoxFocusLost(box) end
+        if submitNow==false then return true, "pasted in game code box (fallback; typing only; no submit signal)" end
         local btn = findSubmitBtn(box)
         if not btn then return false, "pasted, but submit button not found" end
         if not clickBtn(btn) then return false, "pasted, but executor could not activate submit button" end
         return true, "pasted and submit activated (fallback)"
     end
 
+    local numberParts = {}
+    local numberSeenIds = {}
+    local lastNumberProgressKey, lastNumberProgressAt = nil, 0
+    local lastNumberFinalCode, lastNumberFinalAt = nil, 0
+    local lastNumberBarePart, lastNumberBareAt = nil, 0
+    local lastNumberPartAt = 0
+
+    local function compactNumberCode(value)
+        return tostring(value or ""):gsub("<[^>]*>", ""):gsub("[^A-Za-z0-9]", "")
+    end
+
+    -- Only ASCII digits in the actual code payload (0-9) may trigger Submit.
+    -- Progress counters such as 1/? or 3/3 are deliberately excluded.
+    local function hasCodeDigit(value)
+        return tostring(value or ""):find("[0-9]") ~= nil
+    end
+
+    local function currentNumberCode()
+        return table.concat(numberParts)
+    end
+
+    local function copyNumberCode(code)
+        local env = _G
+        pcall(function()
+            if type(getgenv) == "function" then
+                local candidate = getgenv()
+                if type(candidate) == "table" then env = candidate end
+            end
+        end)
+        local copyFns = {}
+        if type(env) == "table" then
+            if type(env.setclipboard) == "function" then copyFns[#copyFns + 1] = env.setclipboard end
+            if type(env.toclipboard) == "function" then copyFns[#copyFns + 1] = env.toclipboard end
+            local synApi = env.syn
+            if type(synApi) == "table" and type(synApi.write_clipboard) == "function" then
+                copyFns[#copyFns + 1] = synApi.write_clipboard
+            end
+        end
+        for _, fn in ipairs(copyFns) do
+            local okCopy = pcall(fn, code)
+            if okCopy then return true end
+        end
+        return false
+    end
+
+    local function typeNumberCode(code)
+        local typed, typeMessage = typeAndSubmitCode(code, false)
+        if typed then
+            setStatus("TYPED - " .. code, CC.Green)
+        else
+            setStatus("TYPE FAILED - " .. tostring(typeMessage), CC.Red)
+        end
+        return typed
+    end
+
+    -- Publish each partial code to the clipboard and, when enabled, the game's
+    -- textbox. This path never activates the game's Submit button.
+    local function publishNumberDraft(code)
+        code = compactNumberCode(code)
+        if code == "" then return end
+        copyNumberCode(code)
+        if cfg.numberAutoType then typeNumberCode(code) end
+    end
+
+    local function finishNumberCode(code, submitRequested, digitTrigger)
+        code = compactNumberCode(code)
+        if code == "" then
+            logRich("Number Auto: completion signal received without a code", CC.Red)
+            return false
+        end
+        if #code > (AetherionConfig.MaxCodeLength or 50) then
+            logRich("Number Auto: completed code is too long", CC.Red)
+            numberParts = {}
+            return false
+        end
+
+        -- Fail closed: a Submit request is accepted only when the CURRENT
+        -- triggering code payload contains an ASCII digit. This prevents a
+        -- stale number in an earlier fragment from making a later word ("hi")
+        -- submit. Progress counters (1/?, 2/?, 3/3) are never passed here as
+        -- digit triggers; the payload after the counter must contain 0-9.
+        local hasCodeNumber = hasCodeDigit(code)
+        if submitRequested and cfg.autoSubmitOnNumber and digitTrigger ~= true then
+            publishNumberDraft(code)
+            logRich("Number Auto: waiting for a digit 0-9 in the code payload", "rgb(250,204,90)")
+            return true
+        end
+        if submitRequested and cfg.autoSubmitOnNumber and not hasCodeNumber then
+            publishNumberDraft(code)
+            logRich("Number Auto: no digit 0-9 in assembled code; submit blocked", "rgb(250,204,90)")
+            return true
+        end
+
+        local now = os.clock()
+        if lastNumberFinalCode == code and now - lastNumberFinalAt < 12 then
+            numberParts = {}
+            return true
+        end
+        lastNumberFinalCode, lastNumberFinalAt = code, now
+
+        local copied = copyNumberCode(code)
+        if copied then
+            logRich("Number Auto: copied final code " .. code, CC.Green)
+        else
+            logRich("Number Auto: clipboard API unavailable; code is " .. code, "rgb(250,204,90)")
+        end
+
+        if submitRequested and cfg.autoSubmitOnNumber and hasCodeNumber and digitTrigger == true then
+            -- One-shot authorization: no legacy route or typing path can submit.
+            numberSubmitAuthorized = true
+            local callOk, submitted, submitMessage = pcall(typeAndSubmitCode, code, true)
+            numberSubmitAuthorized = false
+            if callOk and submitted then
+                setStatus("NUMBER COMPLETE - SUBMITTED " .. code, CC.Green)
+            else
+                local reason = callOk and submitMessage or submitted
+                setStatus("NUMBER COMPLETE - SUBMIT FAILED (" .. tostring(reason) .. ")", CC.Red)
+            end
+        elseif cfg.numberAutoType then
+            typeNumberCode(code)
+        end
+
+        numberParts = {}
+        lastNumberBarePart, lastNumberBareAt = nil, 0
+        lastNumberPartAt = 0
+        return true
+    end
+
+    local function handleNumberProgress(rawText, messageId)
+        if not (cfg.numberAutoType or cfg.autoSubmitOnNumber) or cfg.riddleSolver then return false end
+        local message = tostring(rawText or ""):gsub("<[^>]*>", ""):match("^%s*(.-)%s*$") or ""
+        if message == "" then return false end
+
+        -- Strip common announcement labels before considering anything a code.
+        -- A bare label such as "Code:" or "Code is:" must never be copied/typed.
+        local labelValue = message:match("^[Cc][Oo][Dd][Ee]%s+[Ii][Ss]%s*:%s*(.-)%s*$")
+        if labelValue == nil then
+            labelValue = message:match("^[Cc][Oo][Dd][Ee]%s*:%s*(.-)%s*$")
+        end
+        if labelValue ~= nil then
+            if labelValue == "" then
+                logRich("Number Auto: ignored empty Code label", "rgb(250,204,90)")
+                return true
+            end
+            message = labelValue
+        end
+        -- Also unwrap common final-answer assignments before compacting, so the
+        -- words "Final Answer" are never added to the actual code.
+        local assignedMessage = message:match("^[^=]+=%s*(.-)%s*$")
+        if assignedMessage == nil then
+            assignedMessage = message:match("^[Ff]inal%s+[Aa]nswer%s*:%s*(.-)%s*$")
+                or message:match("^[Ff]inal%s+[Cc]ode%s*:%s*(.-)%s*$")
+        end
+        if assignedMessage ~= nil then
+            if assignedMessage == "" then
+                logRich("Number Auto: ignored empty answer label", "rgb(250,204,90)")
+                return true
+            end
+            message = assignedMessage
+        end
+        local eventTime = os.clock()
+        if lastNumberPartAt > 0 and eventTime - lastNumberPartAt > 15 then
+            numberParts = {}
+            lastNumberPartAt = 0
+            lastNumberBarePart, lastNumberBareAt = nil, 0
+            logRich("Number Auto: old partial code expired; capture restarted", "rgb(250,204,90)")
+        end
+
+        -- Some announcement listeners deliver the same event more than once.
+        if messageId ~= nil and tostring(messageId) ~= "" then
+            local id = tostring(messageId) .. ":" .. message
+            local nowId = os.clock()
+            for oldId, seenAt in pairs(numberSeenIds) do
+                if nowId - seenAt > 30 then numberSeenIds[oldId] = nil end
+            end
+            if numberSeenIds[id] then return true end
+            numberSeenIds[id] = nowId
+        end
+
+        local lower = message:lower():gsub("[%p]", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
+        -- A standalone "submit" / "redeem" notification is not a numeric
+        -- trigger. Ignore it; only a code payload containing 0-9 can submit.
+        if lower == "submit" or lower == "redeem" or lower == "submit code" then
+            logRich("Number Auto: ignored text-only submit signal; waiting for digit 0-9", "rgb(250,204,90)")
+            return true
+        end
+
+        -- Progress-style announcements contain the complete cumulative payload:
+        -- 1/? Eclipse, 2/? Eclipse + On, 3/3 Eclipse + On + 45.
+        local numeratorText, denominatorText, payload = message:match("^%s*(%d+)%s*/%s*(%d+)%s*(.-)%s*$")
+        local unknownDenominator = false
+        if not numeratorText then
+            numeratorText, payload = message:match("^%s*(%d+)%s*/%s*%?%s*(.-)%s*$")
+            unknownDenominator = numeratorText ~= nil
+        end
+
+        if numeratorText then
+            payload = tostring(payload or ""):match("^%s*(.-)%s*$") or ""
+
+            -- Some servers append the actual combined answer after a label:
+            -- "3/3 Final Answer = himyno43". Keep only the value after = or :.
+            local assignedValue = payload:match("^[^=]+=%s*(.-)%s*$")
+            if assignedValue == nil then
+                assignedValue = payload:match("^%s*[Ff]inal%s+[Aa]nswer%s*:%s*(.-)%s*$")
+                    or payload:match("^%s*[Ff]inal%s+[Cc]ode%s*:%s*(.-)%s*$")
+            end
+            if assignedValue and assignedValue ~= "" then payload = assignedValue end
+
+            local payloadCode = compactNumberCode(payload)
+            local payloadLabel = payload:lower():gsub("[^a-z0-9]+", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
+            local completionLabels = {
+                ["final answer"] = true, ["final code"] = true, ["answer"] = true,
+                ["complete"] = true, ["completed"] = true, ["done"] = true,
+                ["finished"] = true, ["submit"] = true, ["redeem"] = true,
+            }
+            local isCompletionLabel = completionLabels[payloadLabel] == true
+
+            -- Progress payloads are cumulative snapshots (1/? hi, 2/? himy).
+            -- A final status-only message such as "3/3 final answer" preserves
+            -- fragments already collected; it cannot submit unless the code has a digit.
+            if payloadCode ~= "" and not (isCompletionLabel and payload:find("%d") == nil) then
+                numberParts = {payloadCode}
+                lastNumberPartAt = os.clock()
+            end
+            local code = currentNumberCode()
+            local numerator = tonumber(numeratorText)
+            local denominator = not unknownDenominator and tonumber(denominatorText) or nil
+            if not numerator or numerator < 1 or (denominator and (denominator < 1 or numerator > denominator)) then
+                return true
+            end
+            if code == "" then
+                logRich("Number Auto: progress received; waiting for code fragments", "rgb(250,204,90)")
+                return true
+            end
+            if #code > (AetherionConfig.MaxCodeLength or 50) then
+                logRich("Number Auto: ignored oversized progress payload", CC.Red)
+                numberParts = {}
+                return true
+            end
+            local progressKey = tostring(numerator) .. "/" .. (denominator and tostring(denominator) or "?") .. ":" .. code
+            local now = os.clock()
+            local isComplete = denominator ~= nil and numerator == denominator
+            if progressKey == lastNumberProgressKey and now - lastNumberProgressAt < 0.35 and not isComplete then return true end
+            lastNumberProgressKey, lastNumberProgressAt = progressKey, now
+            logRich("Number progress " .. progressKey)
+
+            if isComplete then
+                -- n/n marks the end of the progress sequence, but it does not
+                -- count as a digit. Only digits in the payload/assembled code
+                -- can unlock submission. A status-only final payload is allowed
+                -- to finish an accumulated code only if that code has a digit.
+                if hasCodeDigit(payloadCode) or hasCodeDigit(code) then
+                    return finishNumberCode(code, true, hasCodeDigit(payloadCode) or hasCodeDigit(code))
+                end
+                publishNumberDraft(code)
+                logRich("Number Auto: progress complete, waiting for a digit 0-9 in the code", "rgb(250,204,90)")
+                return true
+            end
+            publishNumberDraft(code)
+            return true
+        end
+
+        -- Bare announcements are separate code fragments, for example:
+        -- "Cerberus" -> "hola" -> "93". Accumulate them in arrival order.
+        -- Plain multi-word prose/labels are not codes. A message containing spaces
+        -- is accepted only when it contains a real digit (0-9); progress counters
+        -- have already been parsed above and never count as code digits.
+        if message:find("%s") and not hasCodeDigit(message) then
+            logRich("Number Auto: ignored multi-word text without digits", "rgb(250,204,90)")
+            return true
+        end
+        local fragment = compactNumberCode(message)
+        if fragment == "" then return false end
+        if #fragment > (AetherionConfig.MaxCodeLength or 50) then
+            logRich("Number Auto: ignored oversized fragment", CC.Red)
+            return true
+        end
+
+        local now = os.clock()
+        if fragment == lastNumberBarePart and now - lastNumberBareAt < 0.4 then return true end
+        lastNumberBarePart, lastNumberBareAt = fragment, now
+        lastNumberPartAt = now
+
+        local existing = currentNumberCode()
+        if existing == fragment or (existing ~= "" and #fragment < #existing and existing:sub(1, #fragment) == fragment)
+            or (existing ~= "" and #fragment <= #existing and existing:sub(-#fragment) == fragment) then
+            return true
+        elseif existing ~= "" and #fragment > #existing and fragment:sub(1, #existing) == existing then
+            -- Also accept cumulative bare announcements without a numeric prefix.
+            numberParts = {fragment}
+        else
+            numberParts[#numberParts + 1] = fragment
+        end
+
+        local code = currentNumberCode()
+        if #code > (AetherionConfig.MaxCodeLength or 50) then
+            logRich("Number Auto: accumulated code is too long; capture reset", CC.Red)
+            numberParts = {}
+            return true
+        end
+
+        logRich("Number fragment " .. tostring(#numberParts) .. ": " .. code)
+
+        -- In the bare-fragment format, only a fragment containing a digit
+        -- signals completion (for example "no43" or "93"). Ordinary words
+        -- such as "Hello" are typed/captured but never submitted.
+        local hasNumber = hasCodeDigit(fragment)
+        if hasNumber then
+            return finishNumberCode(code, true, true)
+        end
+        publishNumberDraft(code)
+        return true
+    end
+
     appendToBox = function(text)
+        -- Prevent the legacy fixed-part counter from submitting while the
+        -- digit-triggered Number mode owns announcement routing.
+        if cfg.numberAutoType or cfg.autoSubmitOnNumber then return end
         if not text or text == "" then return end
         if S.watchedBox and not visChain(S.watchedBox) then resetCapture(); clearBoxWatch() end
         local box = codeBoxFn()
@@ -5434,9 +5793,8 @@ local function initCoreLogic()
                 local ok2, msg = typeAndSubmitCode(combined)
                 if ok2 then setStatus("SUBMITTED - " .. combined, CC.Green)
                 else
-                    local rest = restoreRejected(box, combined); clearPending()
-                    if rest then setStatus("FAILED - " .. combined .. " (retyped)", "rgb(250,204,90)")
-                    else setStatus("FAILED - " .. combined .. " (" .. tostring(msg) .. ")", CC.Red) end
+                    clearPending()
+                    setStatus("FAILED - " .. combined .. " (" .. tostring(msg) .. ")", CC.Red)
                 end
             end
         end
@@ -5812,8 +6170,9 @@ local function initCoreLogic()
     -- ANNOUNCEMENT ROUTING (V2 → V1)
     -- ══════════════════════════════════════
 
-    local function routeV1(message)
-        local text = tostring(message or ""):gsub("<[^>]->", ""):match("^%s*(.-)%s*$") or ""
+    local function routeV1(message, messageId, remove)
+        if remove then return end
+        local text = tostring(message or ""):gsub("<[^>]*>", ""):match("^%s*(.-)%s*$") or ""
         if text == "" then return end
         local control = text:lower():gsub("[%p]", " "):gsub("%s+", " "):match("^%s*(.-)%s*$") or ""
         local riddleControls = {
@@ -5823,6 +6182,14 @@ local function initCoreLogic()
         }
         if riddleControls[control] or control:find("^riddle is coming soon") then
             logRich("N Reply: Riddle marker received; waiting for clue text.", "rgb(250,204,90)")
+            return
+        end
+
+        -- In Number mode this is the sole V1 code path. Do not fall through
+        -- into legacy Auto Type / fixed-count Auto Submit when a message is not
+        -- recognized as a fragment; that older path can submit text-only parts.
+        if (cfg.numberAutoType or cfg.autoSubmitOnNumber) and not cfg.riddleSolver then
+            handleNumberProgress(text, messageId)
             return
         end
 
@@ -5926,7 +6293,7 @@ local function initCoreLogic()
             if cfg.v2AutoRiddle and v2Riddle and v2Riddle.enabled then
                 v2Handled = dispatchV2Riddle(message, duration, sound, location, senderId, messageId, remove, false)
             end
-            if not v2Handled and S.on and (cfg.autoType or cfg.riddleSolver) then routeV1(message) end
+            if not v2Handled and S.on and (cfg.autoType or cfg.riddleSolver or cfg.numberAutoType or cfg.autoSubmitOnNumber) then routeV1(message, messageId, remove) end
             return v2Handled
         end
 
@@ -5961,7 +6328,7 @@ local function initCoreLogic()
         end
 
         -- V1 fallback (if not handled by V2)
-        if not handled and S.on and (cfg.autoType or cfg.riddleSolver) then routeV1(message) end
+        if not handled and S.on and (cfg.autoType or cfg.riddleSolver or cfg.numberAutoType or cfg.autoSubmitOnNumber) then routeV1(message, messageId, remove) end
 
         return handled
     end
@@ -6093,10 +6460,6 @@ local function initCoreLogic()
     end)
     UIS.TextBoxFocusReleased:Connect(function(box)
         if box:IsDescendantOf(GUI) then return end
-        if cfg.retypeInvalid then
-            local sub = box.Text ~= "" and box.Text or S.lastNonBlank
-            rememberPending(box, sub, false)
-        end
         if S.focused == box then S.focused = nil end
     end)
 
