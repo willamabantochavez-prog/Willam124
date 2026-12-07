@@ -1,0 +1,1604 @@
+-- ◆ OBSIDIAN ◆ · 15 Motores · SIN ESPACIO BLANCO
+if not game:IsLoaded() then game.Loaded:Wait() end
+pcall(function() if _G.__ObsidianCleanup then _G.__ObsidianCleanup() end end)
+
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local TS = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local RS = game:GetService("ReplicatedStorage")
+local HttpService = game:GetService("HttpService")
+local Stats = game:GetService("Stats")
+local CoreGui = game:GetService("CoreGui")
+local LP = Players.LocalPlayer
+
+local CAN_WRITE = type(writefile) == "function"
+local CAN_READ = type(readfile) == "function" and type(isfile) == "function"
+local CAN_HUI = type(gethui) == "function"
+local CAN_STEAL = type(fireproximityprompt) == "function"
+local CAN_CONN = type(getconnections) == "function"
+
+local cfg = {
+    intensity = 150000, burst = 3, maxMode = false, autoStop = 0,
+    packetOn = false, stealOn = false, stealRadius = 60,
+    grabPower = 30000, idlePower = 15000, powerSwitch = true,
+    cfWalk = false, cfAutoPacket = true, cfStuds = 6, cfDelay = 0.1,
+    godMode = false, antiDecal = false, overheadTag = false,
+    keybind = "RightControl", gamepadBind = "ButtonR2",
+    uiScale = 0.85, collapsed = false, locked = false,
+    posXS = 0.5, posX = 0, posYS = 0.5, posY = 0,
+}
+pcall(function()
+    if CAN_READ and isfile("Obsidian_Pack.json") then
+        local d = HttpService:JSONDecode(readfile("Obsidian_Pack.json"))
+        if type(d) == "table" then
+            for k in pairs(cfg) do
+                if d[k] ~= nil then cfg[k] = d[k] end
+            end
+        end
+    end
+end)
+cfg.grabPower = math.clamp(math.floor(tonumber(cfg.grabPower) or 30000), 1000, 200000)
+cfg.idlePower = math.clamp(math.floor(tonumber(cfg.idlePower) or 15000), 1000, 200000)
+cfg.stealRadius = math.clamp(math.floor(tonumber(cfg.stealRadius) or 60), 5, 300)
+cfg.cfStuds = math.clamp(tonumber(cfg.cfStuds) or 6, 1, 500)
+cfg.cfDelay = math.clamp(tonumber(cfg.cfDelay) or 0.1, 0.01, 5)
+cfg.uiScale = math.clamp(tonumber(cfg.uiScale) or 0.85, 0.5, 1.5)
+
+local savePending = false
+local function saveCfg()
+    if not CAN_WRITE or savePending then return end
+    savePending = true
+    task.delay(0.3, function()
+        savePending = false
+        pcall(function()
+            writefile("Obsidian_Pack.json", HttpService:JSONEncode(cfg))
+        end)
+    end)
+end
+
+local BG = Color3.fromRGB(10, 7, 18)
+local PANEL = Color3.fromRGB(22, 14, 38)
+local INPUT = Color3.fromRGB(35, 22, 55)
+local ACCENT = Color3.fromRGB(130, 55, 210)
+local GLOW = Color3.fromRGB(175, 95, 255)
+local BORDER = Color3.fromRGB(85, 45, 145)
+local WHITE = Color3.fromRGB(242, 236, 252)
+local DIM = Color3.fromRGB(150, 130, 180)
+local GREEN = Color3.fromRGB(60, 220, 120)
+local OFFC = Color3.fromRGB(38, 25, 58)
+local FH = Enum.Font.GothamBlack
+local FB = Enum.Font.GothamBold
+local F = Enum.Font.Gotham
+
+local function guiParent()
+    if CAN_HUI then
+        local ok, h = pcall(gethui)
+        if ok and h then return h end
+    end
+    return CoreGui
+end
+pcall(function()
+    for _, n in ipairs({"Obsidian","VRX7Ultimate","CompactPwrMenu","MobyPacketLagger","MeowlVS","DragonPacket","K7PacketLagger"}) do
+        local o = guiParent():FindFirstChild(n)
+        if o then o:Destroy() end
+    end
+end)
+
+local conns = {}
+local function track(sig, fn)
+    local c = sig:Connect(fn)
+    conns[#conns + 1] = c
+    return c
+end
+
+local function New(cls, props)
+    local o = Instance.new(cls)
+    for k, v in pairs(props or {}) do o[k] = v end
+    return o
+end
+
+local function corner(o, r)
+    New("UICorner", {CornerRadius = UDim.new(0, r or 10), Parent = o})
+end
+
+local function stroke(o, col, th, tr)
+    return New("UIStroke", {
+        Color = col or BORDER, Thickness = th or 1.2,
+        Transparency = tr or 0, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = o,
+    })
+end
+
+local function tween(o, d, props)
+    TS:Create(o, TweenInfo.new(d or 0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), props):Play()
+end
+
+local function label(parent, props)
+    props.BackgroundTransparency = 1
+    props.Font = props.Font or FB
+    props.TextSize = props.TextSize or 10
+    props.TextColor3 = props.TextColor3 or WHITE
+    props.TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left
+    props.Parent = parent
+    return New("TextLabel", props)
+end
+
+local function btn(parent, props)
+    props.AutoButtonColor = false
+    props.BorderSizePixel = 0
+    props.Font = props.Font or FB
+    props.TextSize = props.TextSize or 10
+    props.TextColor3 = props.TextColor3 or WHITE
+    props.Parent = parent
+    return New("TextButton", props)
+end
+
+local function inputBox(parent, x, y, w, h, text, size)
+    local b = New("TextBox", {
+        Position = UDim2.fromOffset(x, y), Size = UDim2.fromOffset(w, h),
+        BackgroundColor3 = INPUT, Text = tostring(text),
+        Font = FB, TextSize = size or 9, TextColor3 = WHITE,
+        TextXAlignment = Enum.TextXAlignment.Center,
+        ClearTextOnFocus = false, ZIndex = 12, Parent = parent,
+    })
+    corner(b, 5)
+    stroke(b, BORDER, 1, 0.4)
+    return b
+end
+
+local function miniBtn(parent, text, x, y, w, h)
+    local b = btn(parent, {
+        Size = UDim2.fromOffset(w or 22, h or 22),
+        Position = UDim2.fromOffset(x, y),
+        BackgroundColor3 = INPUT, Text = text,
+        Font = FH, TextSize = 13, TextColor3 = GLOW, ZIndex = 12,
+    })
+    corner(b, 5)
+    stroke(b, BORDER, 1, 0.35)
+    return b
+end
+
+local function makeToggle(parent, x, y, onChange)
+    local TW, TH, KS, KP = 42, 20, 14, 3
+    local travel = TW - KS - KP * 2
+    local tf = New("Frame", {
+        Size = UDim2.fromOffset(TW, TH), Position = UDim2.fromOffset(x, y),
+        BackgroundColor3 = OFFC, BorderSizePixel = 0, ZIndex = 12, Parent = parent,
+    })
+    corner(tf, TH / 2)
+    local ts = stroke(tf, BORDER, 1, 0.35)
+    local fill = New("Frame", {
+        Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = BORDER,
+        BorderSizePixel = 0, ZIndex = 13, Parent = tf,
+    })
+    corner(fill, TH / 2)
+    local knob = New("Frame", {
+        Size = UDim2.fromOffset(KS, KS),
+        Position = UDim2.fromOffset(KP, (TH - KS) / 2),
+        BackgroundColor3 = Color3.fromRGB(170, 165, 180),
+        BorderSizePixel = 0, ZIndex = 14, Parent = tf,
+    })
+    corner(knob, 99)
+    local ks2 = stroke(knob, BORDER, 1, 0.5)
+    local hit = New("TextButton", {
+        Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+        Text = "", AutoButtonColor = false, ZIndex = 15, Parent = tf,
+    })
+    local state = false
+    local function paint(instant)
+        local t = instant and 0 or 0.15
+        if state then
+            tween(tf, t, {BackgroundColor3 = BORDER})
+            tween(fill, t, {Size = UDim2.new(1, 0, 1, 0), BackgroundColor3 = ACCENT})
+            tween(knob, t, {Position = UDim2.fromOffset(KP + travel, (TH - KS) / 2), BackgroundColor3 = WHITE})
+            ks2.Color = GLOW
+            ts.Color = GLOW
+        else
+            tween(tf, t, {BackgroundColor3 = OFFC})
+            tween(fill, t, {Size = UDim2.new(0, 0, 1, 0), BackgroundColor3 = BORDER})
+            tween(knob, t, {Position = UDim2.fromOffset(KP, (TH - KS) / 2), BackgroundColor3 = Color3.fromRGB(170, 165, 180)})
+            ks2.Color = BORDER
+            ts.Color = BORDER
+        end
+    end
+    track(hit.Activated, function()
+        state = not state
+        paint()
+        if onChange then onChange(state) end
+    end)
+    paint(true)
+    return {
+        get = function() return state end,
+        set = function(v)
+            if v ~= state then
+                state = v and true or false
+                paint()
+            end
+        end,
+    }
+end
+
+-- ═══ STATE ═══
+local Event = nil
+local alive = true
+local fireserving = false
+local fireThread = nil
+local payload = nil
+local curPower = cfg.idlePower
+local isGrabbing = false
+local startTime = 0
+local stealActive = false
+local stealConn = nil
+local isStealing = false
+local stealData = {}
+local cfActive = false
+local cfRunId = 0
+local defaultWalkSpeed = 16
+local godConn = nil
+local headTag = nil
+
+local gui, Root, MainFrame, CollapsedFrame, RootScale
+local Body, SettingsPanel
+local CarryBox, IdleBox, AutoStopBox, StealRadiusBox
+local StudsBox, DelayBox, TimerLabel, PingLabel, FpsLabel
+local CollapsedPing, CollapsedFps, CollapsedStatus
+local StealToggle, CFWalkToggle, CFAutoToggle
+local MaxToggle, GodToggle, DecalToggle, TagToggle, PwrSwitchToggle
+local KeyBtn, ScaleLabel, StatusDot, StatusLabel, GrabStatusLabel
+local BigPowerBtn, GearBtn
+local setRunning, setSteal, setCFWalk
+local refreshPower, applyStatusVisual, updateCollapsedVisual
+local startGod, stopGod, doAntiDecal, attachTag, removeTag
+
+-- ═══ ENGINE: getRemote ═══
+local function getRemote()
+    local pk = RS:FindFirstChild("Packages") or RS:WaitForChild("Packages", 5)
+    if not pk then return nil end
+    local net = pk:FindFirstChild("Net") or pk:WaitForChild("Net", 5)
+    if not net then return nil end
+    local kids = net:GetChildren()
+    local c6 = kids[6]
+    if c6 and (c6:IsA("BaseRemoteEvent") or c6:IsA("RemoteEvent") or c6:IsA("RemoteFunction")) then
+        return c6
+    end
+    for _, c in ipairs(kids) do
+        if c:IsA("RemoteEvent") or c:IsA("RemoteFunction") then return c end
+    end
+    local c230 = kids[230]
+    if c230 and (c230:IsA("BaseRemoteEvent") or c230:IsA("RemoteEvent")) then return c230 end
+    return nil
+end
+
+local function resolveEvent()
+    if Event and Event.Parent then return Event end
+    pcall(function() Event = getRemote() end)
+    return Event
+end
+
+local function rebuildPayload()
+    pcall(function()
+        payload = table.create(math.max(1, math.floor(curPower)), function() end)
+    end)
+end
+
+local function stopFireServer()
+    fireserving = false
+    if fireThread then
+        pcall(task.cancel, fireThread)
+        fireThread = nil
+    end
+end
+
+local function startFireServer()
+    if fireserving then return end
+    if not (Event and Event.Parent) then resolveEvent() end
+    if not (Event and Event.Parent) then return end
+    rebuildPayload()
+    fireserving = true
+    startTime = os.clock()
+    fireThread = task.spawn(function()
+        local acc = 0
+        while fireserving and alive do
+            if not (Event and Event.Parent) then
+                resolveEvent()
+                if not (Event and Event.Parent) then
+                    task.wait(1)
+                end
+            else
+                local p = payload
+                local b = cfg.maxMode and 5 or 3
+                for _ = 1, b do
+                    pcall(function()
+                        if Event then Event:FireServer(p) end
+                    end)
+                end
+                if cfg.autoStop > 0 then
+                    acc = acc + 0.01
+                    if acc >= cfg.autoStop then
+                        task.spawn(function()
+                            if setRunning then setRunning(false) end
+                        end)
+                        break
+                    end
+                end
+                task.wait(0.01)
+            end
+        end
+    end)
+end
+
+-- ═══ ENGINE: AUTO STEAL ═══
+local function isMyPlot(name)
+    local plots = workspace:FindFirstChild("Plots")
+    if not plots then return false end
+    local plot = plots:FindFirstChild(name)
+    if not plot then return false end
+    local sign = plot:FindFirstChild("PlotSign")
+    if sign then
+        local yb = sign:FindFirstChild("YourBase")
+        if yb and yb:IsA("BillboardGui") then return yb.Enabled == true end
+    end
+    return false
+end
+
+local function getStealPrompt(podium)
+    local base = podium:FindFirstChild("Base")
+    local spawn = base and base:FindFirstChild("Spawn")
+    local att = spawn and spawn:FindFirstChild("PromptAttachment")
+    if att then
+        for _, ch in ipairs(att:GetChildren()) do
+            if ch:IsA("ProximityPrompt") and ch.ActionText then
+                if tostring(ch.ActionText):lower():find("steal") then
+                    return ch, spawn
+                end
+            end
+        end
+    end
+    if spawn then
+        for _, pr in ipairs(spawn:GetDescendants()) do
+            if pr:IsA("ProximityPrompt") and pr.ActionText then
+                if tostring(pr.ActionText):lower():find("steal") then
+                    return pr, spawn
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function findNearestPrompt()
+    local char = LP.Character
+    local root = char and (char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso"))
+    if not root then return nil, nil end
+    local plots = workspace:FindFirstChild("Plots")
+    if not plots then return nil, nil end
+    local best, bestDist, bestName = nil, math.huge, nil
+    for _, plot in ipairs(plots:GetChildren()) do
+        if plot:IsA("Model") then
+            if not isMyPlot(plot.Name) then
+                local pods = plot:FindFirstChild("AnimalPodiums")
+                if pods then
+                    for _, pod in ipairs(pods:GetChildren()) do
+                        local prompt, sp = getStealPrompt(pod)
+                        if prompt and sp then
+                            local d = (sp.Position - root.Position).Magnitude
+                            if d <= cfg.stealRadius and d < bestDist then
+                                best = prompt
+                                bestDist = d
+                                bestName = pod.Name
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best, bestName
+end
+
+local function promptDist(prompt)
+    local char = LP.Character
+    if not char then return math.huge end
+    local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("UpperTorso") or char:FindFirstChild("Torso")
+    if not root then return math.huge end
+    local part = prompt.Parent
+    if part and part:IsA("Attachment") then part = part.Parent end
+    if part and part:IsA("BasePart") then
+        return (part.Position - root.Position).Magnitude
+    end
+    return math.huge
+end
+
+local function executeSteal(prompt, podName)
+    if isStealing then return end
+    if not stealData[prompt] then
+        stealData[prompt] = {hold = {}, trigger = {}, ready = true}
+        if CAN_CONN then
+            pcall(function()
+                for _, c in ipairs(getconnections(prompt.PromptButtonHoldBegan)) do
+                    if c.Function then table.insert(stealData[prompt].hold, c.Function) end
+                end
+                for _, c in ipairs(getconnections(prompt.Triggered)) do
+                    if c.Function then table.insert(stealData[prompt].trigger, c.Function) end
+                end
+            end)
+        end
+    end
+    local data = stealData[prompt]
+    if not data.ready then return end
+    data.ready = false
+    isStealing = true
+    task.spawn(function()
+        if CAN_STEAL then pcall(fireproximityprompt, prompt) end
+        for _, f in ipairs(data.hold) do pcall(task.spawn, f) end
+        local t0 = tick()
+        task.wait(1.3)
+        while tick() - t0 < 2.6 do
+            if not prompt.Parent then break end
+            if promptDist(prompt) <= 12 then
+                for _, f in ipairs(data.trigger) do pcall(task.spawn, f) end
+                pcall(function()
+                    local r = RS:FindFirstChild("StealAnimal")
+                    if r and r:IsA("RemoteEvent") and podName then
+                        r:FireServer(podName)
+                    end
+                end)
+                pcall(function() prompt:Fire() end)
+                break
+            end
+            task.wait()
+        end
+        task.wait(0.05)
+        data.ready = true
+        isStealing = false
+    end)
+end
+
+local function stopAutoSteal()
+    stealActive = false
+    isStealing = false
+    if stealConn then
+        pcall(function() stealConn:Disconnect() end)
+        stealConn = nil
+    end
+end
+
+local function startAutoSteal()
+    if stealConn then return end
+    stealActive = true
+    stealConn = RunService.Heartbeat:Connect(function()
+        if not stealActive or isStealing then return end
+        if LP:GetAttribute("Stealing") == true then return end
+        local ch = LP.Character
+        if ch then
+            if ch:GetAttribute("Stealing") == true then return end
+        end
+        local p, n = findNearestPrompt()
+        if p then executeSteal(p, n) end
+    end)
+end
+
+-- ═══ ENGINE: POWER SWITCH ═══
+local function checkGrab()
+    local ch = LP.Character
+    local v1 = LP:GetAttribute("Stealing") == true
+    local v2 = false
+    if ch then v2 = ch:GetAttribute("Stealing") == true end
+    return v1 or v2
+end
+
+refreshPower = function()
+    if cfg.powerSwitch and isGrabbing then
+        curPower = cfg.grabPower
+    else
+        curPower = cfg.idlePower
+    end
+    if CarryBox then
+        CarryBox.Text = tostring(math.floor(cfg.grabPower))
+    end
+    if IdleBox then
+        IdleBox.Text = tostring(math.floor(cfg.idlePower))
+    end
+    if GrabStatusLabel then
+        if isGrabbing then
+            GrabStatusLabel.Text = "CARRY ACTIVO"
+            GrabStatusLabel.TextColor3 = GLOW
+        else
+            GrabStatusLabel.Text = "EN ESPERA"
+            GrabStatusLabel.TextColor3 = DIM
+        end
+    end
+    if StatusDot then
+        if isGrabbing then
+            StatusDot.BackgroundColor3 = GLOW
+        elseif fireserving then
+            StatusDot.BackgroundColor3 = GREEN
+        else
+            StatusDot.BackgroundColor3 = DIM
+        end
+    end
+    if fireserving then
+        stopFireServer()
+        startFireServer()
+    end
+end
+
+local function onGrabChange()
+    local ns = checkGrab()
+    if ns == isGrabbing then return end
+    isGrabbing = ns
+    refreshPower()
+end
+
+-- ═══ ENGINE: CFRAME WALK ═══
+local function getCharParts()
+    local ch = LP.Character
+    if not ch then return nil, nil end
+    local h = ch:FindFirstChildOfClass("Humanoid")
+    local r = ch:FindFirstChild("HumanoidRootPart")
+    return h, r
+end
+
+local function startCFrame()
+    if cfActive then return end
+    cfActive = true
+    cfRunId = cfRunId + 1
+    local myRun = cfRunId
+    local hum = getCharParts()
+    if hum then
+        if hum.WalkSpeed > 0 then defaultWalkSpeed = hum.WalkSpeed end
+    end
+    task.spawn(function()
+        while cfActive and cfRunId == myRun and alive do
+            local h, root = getCharParts()
+            if h and root then
+                if h.Health > 0 then
+                    local d = h.MoveDirection
+                    if d.Magnitude > 0.01 then
+                        pcall(function()
+                            h.WalkSpeed = 0
+                            local pos = root.Position + d.Unit * cfg.cfStuds
+                            root.CFrame = CFrame.new(pos, pos + root.CFrame.LookVector)
+                            root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+                        end)
+                    else
+                        if h.WalkSpeed == 0 then
+                            h.WalkSpeed = defaultWalkSpeed
+                        end
+                    end
+                end
+            end
+            task.wait(cfg.cfDelay)
+        end
+    end)
+end
+
+local function stopCFrame()
+    cfActive = false
+    local h = getCharParts()
+    if h then
+        pcall(function()
+            if h.WalkSpeed == 0 then h.WalkSpeed = defaultWalkSpeed end
+        end)
+    end
+end
+
+-- ═══ ENGINE: GOD MODE ═══
+startGod = function()
+    if godConn then return end
+    local ch = LP.Character
+    if not ch then return end
+    local hum = ch:FindFirstChildOfClass("Humanoid")
+    if not hum then
+        hum = ch:WaitForChild("Humanoid", 5)
+    end
+    if not hum then return end
+    pcall(function()
+        hum.MaxHealth = math.huge
+        hum.Health = math.huge
+        hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+    end)
+    local sc = hum.StateChanged:Connect(function(_, ns)
+        if ns == Enum.HumanoidStateType.Dead then
+            pcall(function()
+                hum.Health = math.huge
+                hum:SetStateEnabled(Enum.HumanoidStateType.Dead, false)
+            end)
+        end
+    end)
+    local hc = hum:GetPropertyChangedSignal("Health"):Connect(function()
+        if hum.Health < hum.MaxHealth then
+            pcall(function() hum.Health = math.huge end)
+        end
+    end)
+    godConn = RunService.Heartbeat:Connect(function()
+        pcall(function()
+            if hum and hum.Parent then
+                if hum.Health < hum.MaxHealth then
+                    hum.Health = math.huge
+                end
+            end
+        end)
+    end)
+    conns[#conns + 1] = sc
+    conns[#conns + 1] = hc
+end
+
+stopGod = function()
+    if godConn then
+        pcall(function() godConn:Disconnect() end)
+        godConn = nil
+    end
+end
+
+-- ═══ ENGINE: ANTI-DECAL ═══
+local decalDone = false
+doAntiDecal = function()
+    if decalDone then return end
+    decalDone = true
+    task.spawn(function()
+        pcall(function()
+            for _, v in ipairs(workspace:GetDescendants()) do
+                if v:IsA("Texture") or v:IsA("Decal") then
+                    v:Destroy()
+                elseif v:IsA("BasePart") then
+                    if v.Material ~= Enum.Material.Neon then
+                        if v.Material ~= Enum.Material.ForceField then
+                            v.Material = Enum.Material.SmoothPlastic
+                        end
+                    end
+                end
+            end
+        end)
+    end)
+end
+
+-- ═══ ENGINE: TAG OVERHEAD ═══
+attachTag = function()
+    pcall(function()
+        local ch = LP.Character
+        if not ch then return end
+        local head = ch:FindFirstChild("Head")
+        if not head then return end
+        if headTag then headTag:Destroy() end
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "ObsidianTag"
+        bb.Size = UDim2.fromOffset(280, 38)
+        bb.StudsOffset = Vector3.new(0, 2.6, 0)
+        bb.AlwaysOnTop = true
+        bb.MaxDistance = 100
+        bb.Parent = head
+        local t = Instance.new("TextLabel")
+        t.Size = UDim2.new(1, 0, 1, 0)
+        t.BackgroundTransparency = 1
+        t.Text = "◆ OBSIDIAN ◆"
+        t.Font = FH
+        t.TextSize = 16
+        t.TextColor3 = ACCENT
+        t.Parent = bb
+        local s = Instance.new("UIStroke")
+        s.Thickness = 2
+        s.Color = Color3.new(0, 0, 0)
+        s.Parent = t
+        headTag = bb
+        task.spawn(function()
+            while bb.Parent and t.Parent do
+                t.TextColor3 = Color3.fromHSV((tick() * 0.25) % 1, 1, 1)
+                task.wait(0.04)
+            end
+        end)
+    end)
+end
+
+removeTag = function()
+    if headTag then
+        pcall(function() headTag:Destroy() end)
+        headTag = nil
+    end
+end
+
+-- ═══════════════════════════════════════
+-- UI · 250×368 · LAYOUT CALCULADO AL PIXEL
+-- ═══════════════════════════════════════
+gui = New("ScreenGui", {
+    Name = "Obsidian", ResetOnSpawn = false, IgnoreGuiInset = true,
+    ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 9999,
+    Parent = guiParent(),
+})
+
+-- Ventana: 250 ancho × 368 alto — TODO el contenido llena exactamente
+local W, H, HDR = 250, 368, 38
+
+Root = New("Frame", {
+    Name = "Root", Size = UDim2.fromOffset(W, H),
+    Position = UDim2.new(cfg.posXS, cfg.posX, cfg.posYS, cfg.posY),
+    AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, Parent = gui,
+})
+RootScale = New("UIScale", {Scale = cfg.uiScale, Parent = Root})
+
+MainFrame = New("Frame", {
+    Name = "Main", Size = UDim2.fromOffset(W, H), BackgroundColor3 = BG,
+    BorderSizePixel = 0, ClipsDescendants = true, ZIndex = 10, Parent = Root,
+})
+corner(MainFrame, 12)
+New("UIGradient", {
+    Color = ColorSequence.new({
+        ColorSequenceKeypoint.new(0, Color3.fromRGB(18, 12, 32)),
+        ColorSequenceKeypoint.new(1, BG),
+    }),
+    Rotation = 90, Parent = MainFrame,
+})
+local mainStroke = stroke(MainFrame, BORDER, 1.6, 0.1)
+local innerGlow = New("Frame", {
+    Size = UDim2.new(1, -4, 1, -4), Position = UDim2.fromOffset(2, 2),
+    BackgroundTransparency = 1, ZIndex = 1, Parent = MainFrame,
+})
+corner(innerGlow, 11)
+local innerGlowStroke = stroke(innerGlow, ACCENT, 1, 0.72)
+
+-- ═══ HEADER 38px ═══
+local Header = New("Frame", {
+    Size = UDim2.new(1, 0, 0, HDR), BackgroundColor3 = PANEL,
+    BorderSizePixel = 0, ZIndex = 15, Parent = MainFrame,
+})
+corner(Header, 12)
+New("Frame", {
+    Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 1, -12),
+    BackgroundColor3 = PANEL, BorderSizePixel = 0, ZIndex = 14, Parent = Header,
+})
+New("Frame", {
+    Size = UDim2.new(1, 0, 0, 1.5), Position = UDim2.new(0, 0, 1, -1.5),
+    BackgroundColor3 = ACCENT, BorderSizePixel = 0, ZIndex = 16, Parent = Header,
+})
+
+label(Header, {
+    Text = "◆ OBSIDIAN", Font = FH, TextSize = 11, TextColor3 = GLOW,
+    Position = UDim2.fromOffset(6, 2), Size = UDim2.fromOffset(80, 14), ZIndex = 17,
+})
+label(Header, {
+    Text = "15M", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(7, 16), Size = UDim2.fromOffset(30, 10), ZIndex = 17,
+})
+PingLabel = label(Header, {
+    Text = "0ms", Font = F, TextSize = 6, TextColor3 = DIM,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Position = UDim2.new(1, -116, 0, 2), Size = UDim2.fromOffset(26, 10), ZIndex = 17,
+})
+FpsLabel = label(Header, {
+    Text = "0fps", Font = F, TextSize = 6, TextColor3 = DIM,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Position = UDim2.new(1, -116, 0, 13), Size = UDim2.fromOffset(26, 10), ZIndex = 17,
+})
+
+GearBtn = btn(Header, {
+    Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -88, 0, 6),
+    BackgroundColor3 = INPUT, Text = "⚙", Font = FB,
+    TextSize = 11, TextColor3 = DIM, ZIndex = 18,
+})
+corner(GearBtn, 6)
+stroke(GearBtn, BORDER, 1, 0.3)
+
+local MinBtn = btn(Header, {
+    Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -60, 0, 6),
+    BackgroundColor3 = INPUT, Text = "−", Font = FH,
+    TextSize = 13, TextColor3 = DIM, ZIndex = 18,
+})
+corner(MinBtn, 6)
+stroke(MinBtn, BORDER, 1, 0.3)
+
+local CloseBtn = btn(Header, {
+    Size = UDim2.fromOffset(24, 24), Position = UDim2.new(1, -30, 0, 6),
+    BackgroundColor3 = Color3.fromRGB(65, 20, 38), Text = "✕", Font = FH,
+    TextSize = 11, TextColor3 = Color3.fromRGB(255, 95, 95), ZIndex = 18,
+})
+corner(CloseBtn, 6)
+stroke(CloseBtn, Color3.fromRGB(120, 30, 50), 1, 0.2)
+
+local DragHandle = New("Frame", {
+    Size = UDim2.new(1, 0, 1, 0), BackgroundTransparency = 1,
+    Active = true, ZIndex = 16, Parent = Header,
+})
+
+-- ═══ BODY — LAYOUT EXACTO 328px ═══
+Body = New("Frame", {
+    Position = UDim2.fromOffset(0, HDR),
+    Size = UDim2.new(1, 0, 1, -HDR),
+    BackgroundTransparency = 1, BorderSizePixel = 0, ZIndex = 10, Parent = MainFrame,
+})
+
+local function section(parent, y, title)
+    label(parent, {
+        Text = "◆ " .. title, Font = FB, TextSize = 8, TextColor3 = GLOW,
+        Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, 12), ZIndex = 11,
+    })
+    New("Frame", {
+        Position = UDim2.fromOffset(8, y + 13), Size = UDim2.new(1, -16, 0, 1),
+        BackgroundColor3 = BORDER, BackgroundTransparency = 0.55,
+        BorderSizePixel = 0, ZIndex = 11, Parent = parent,
+    })
+end
+
+local function card(parent, y, h)
+    local c = New("Frame", {
+        Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, h),
+        BackgroundColor3 = PANEL, BackgroundTransparency = 0.1,
+        BorderSizePixel = 0, ZIndex = 11, Parent = parent,
+    })
+    corner(c, 7)
+    stroke(c, BORDER, 1, 0.5)
+    return c
+end
+
+-- ── PWR CARRY + NO CARRY (y=0, card h=56) ──
+section(Body, 0, "POWER · BRAINROT")
+local pwrCard = card(Body, 15, 56)
+
+label(pwrCard, {
+    Text = "CARRY", Font = FB, TextSize = 7, TextColor3 = GLOW,
+    Position = UDim2.fromOffset(5, 2), Size = UDim2.fromOffset(42, 22), ZIndex = 12,
+})
+CarryBox = inputBox(pwrCard, 50, 4, 56, 20, math.floor(cfg.grabPower), 9)
+local CarryMinus = miniBtn(pwrCard, "−", 110, 3, 20, 22)
+local CarryPlus = miniBtn(pwrCard, "+", 134, 3, 20, 22)
+label(pwrCard, {
+    Text = "brainrot", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(158, 8), Size = UDim2.fromOffset(44, 12), ZIndex = 12,
+})
+
+label(pwrCard, {
+    Text = "NO CARRY", Font = FB, TextSize = 7, TextColor3 = DIM,
+    Position = UDim2.fromOffset(5, 28), Size = UDim2.fromOffset(42, 22), ZIndex = 12,
+})
+IdleBox = inputBox(pwrCard, 50, 30, 56, 20, math.floor(cfg.idlePower), 9)
+local IdleMinus = miniBtn(pwrCard, "−", 110, 29, 20, 22)
+local IdlePlus = miniBtn(pwrCard, "+", 134, 29, 20, 22)
+label(pwrCard, {
+    Text = "sin brainrot", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(158, 34), Size = UDim2.fromOffset(48, 12), ZIndex = 12,
+})
+
+-- ── BOTÓN GRANDE (y=75, h=40) ──
+BigPowerBtn = btn(Body, {
+    Size = UDim2.new(1, -16, 0, 40), Position = UDim2.fromOffset(8, 75),
+    BackgroundColor3 = ACCENT, Text = "▶  ACTIVAR PACKET",
+    Font = FH, TextSize = 13, TextColor3 = WHITE, ZIndex = 12,
+})
+corner(BigPowerBtn, 9)
+local bigBtnStroke = stroke(BigPowerBtn, GLOW, 1.3, 0.15)
+
+-- ── TIMER (y=119, h=24) ──
+local timerCard = card(Body, 119, 24)
+label(timerCard, {
+    Text = "STOP", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(5, 1), Size = UDim2.fromOffset(28, 10), ZIndex = 12,
+})
+AutoStopBox = inputBox(timerCard, 5, 11, 40, 11, cfg.autoStop, 7)
+label(timerCard, {
+    Text = "TIMER", Font = F, TextSize = 6, TextColor3 = DIM,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Position = UDim2.new(1, -56, 0, 1), Size = UDim2.fromOffset(50, 10), ZIndex = 12,
+})
+TimerLabel = label(timerCard, {
+    Text = "00:00", Font = FH, TextSize = 9, TextColor3 = GLOW,
+    TextXAlignment = Enum.TextXAlignment.Right,
+    Position = UDim2.new(1, -56, 0, 11), Size = UDim2.fromOffset(50, 11), ZIndex = 12,
+})
+
+-- ── CFRAME (y=147, card h=52) ──
+section(Body, 147, "CFRAME WALK")
+local cfCard = card(Body, 162, 52)
+
+label(cfCard, {
+    Text = "STUDS", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(5, 1), Size = UDim2.fromOffset(30, 10), ZIndex = 12,
+})
+StudsBox = inputBox(cfCard, 5, 11, 42, 18, cfg.cfStuds, 9)
+label(cfCard, {
+    Text = "DELAY", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(52, 1), Size = UDim2.fromOffset(30, 10), ZIndex = 12,
+})
+DelayBox = inputBox(cfCard, 52, 11, 42, 18, cfg.cfDelay, 9)
+
+label(cfCard, {
+    Text = "CFRAME", Font = FB, TextSize = 8, TextColor3 = WHITE,
+    Position = UDim2.fromOffset(102, 10), Size = UDim2.fromOffset(38, 16), ZIndex = 12,
+})
+CFWalkToggle = makeToggle(cfCard, 142, 7, function(v)
+    if setCFWalk then setCFWalk(v) end
+end)
+
+label(cfCard, {
+    Text = "Auto con packet", Font = FB, TextSize = 7, TextColor3 = DIM,
+    Position = UDim2.fromOffset(5, 34), Size = UDim2.new(0, 100, 0, 14), ZIndex = 12,
+})
+CFAutoToggle = makeToggle(cfCard, 120, 30, function(v)
+    cfg.cfAutoPacket = v
+    if v and fireserving then startCFrame() end
+    saveCfg()
+end)
+CFAutoToggle.set(cfg.cfAutoPacket)
+
+-- ── AUTO STEAL (y=218, card h=30) ──
+section(Body, 218, "AUTO STEAL")
+local skCard = card(Body, 233, 30)
+
+label(skCard, {
+    Text = "RADIO", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(5, 1), Size = UDim2.fromOffset(28, 10), ZIndex = 12,
+})
+StealRadiusBox = inputBox(skCard, 5, 11, 38, 16, cfg.stealRadius, 8)
+GrabStatusLabel = label(skCard, {
+    Text = "EN ESPERA", Font = FB, TextSize = 7, TextColor3 = DIM,
+    Position = UDim2.fromOffset(48, 8), Size = UDim2.fromOffset(86, 14), ZIndex = 12,
+})
+StealToggle = makeToggle(skCard, 160, 5, function(v)
+    if setSteal then setSteal(v) end
+end)
+
+-- ── STATUS (y=267, h=26) ──
+local statusCard = card(Body, 267, 26)
+StatusDot = New("Frame", {
+    Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(8, 9),
+    BackgroundColor3 = DIM, BorderSizePixel = 0, ZIndex = 12, Parent = statusCard,
+})
+corner(StatusDot, 99)
+StatusLabel = label(statusCard, {
+    Text = "INACTIVO", Font = FB, TextSize = 9, TextColor3 = DIM,
+    Position = UDim2.fromOffset(22, 5), Size = UDim2.fromOffset(140, 16), ZIndex = 12,
+})
+
+-- ── FOOTER (y=297, h=10) — último elemento, llena hasta abajo ──
+label(Body, {
+    Text = "◆ OBSIDIAN · Steal a Brainrot", Font = F, TextSize = 6,
+    TextColor3 = DIM, TextXAlignment = Enum.TextXAlignment.Center,
+    Position = UDim2.fromOffset(8, 297), Size = UDim2.new(1, -16, 0, 10), ZIndex = 11,
+})
+
+-- ═══ SETTINGS PANEL — misma altura exacta ═══
+SettingsPanel = New("Frame", {
+    Position = UDim2.fromOffset(0, HDR),
+    Size = UDim2.new(1, 0, 1, -HDR),
+    BackgroundTransparency = 1, BorderSizePixel = 0,
+    Visible = false, ZIndex = 10, Parent = MainFrame,
+})
+
+-- AJUSTES (y=0, card h=88)
+section(SettingsPanel, 0, "AJUSTES")
+local adjCard = card(SettingsPanel, 15, 88)
+
+label(adjCard, {
+    Text = "TECLA", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(5, 2), Size = UDim2.fromOffset(30, 12), ZIndex = 12,
+})
+KeyBtn = btn(adjCard, {
+    Size = UDim2.fromOffset(100, 20), Position = UDim2.fromOffset(38, 3),
+    BackgroundColor3 = INPUT, Text = tostring(cfg.keybind),
+    Font = FB, TextSize = 8, TextColor3 = WHITE, ZIndex = 12,
+})
+corner(KeyBtn, 5)
+local keyStroke = stroke(KeyBtn, BORDER, 1, 0.4)
+
+label(adjCard, {
+    Text = "TAMAÑO", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(5, 28), Size = UDim2.fromOffset(30, 12), ZIndex = 12,
+})
+local SM = miniBtn(adjCard, "−", 38, 28, 20, 20)
+ScaleLabel = label(adjCard, {
+    Text = math.floor(cfg.uiScale * 100) .. "%", Font = FH, TextSize = 8,
+    TextColor3 = GLOW, TextXAlignment = Enum.TextXAlignment.Center,
+    Position = UDim2.fromOffset(62, 31), Size = UDim2.fromOffset(32, 14), ZIndex = 12,
+})
+local SP = miniBtn(adjCard, "+", 98, 28, 20, 20)
+
+local lockState = cfg.locked
+local LockBtn = btn(adjCard, {
+    Size = UDim2.fromOffset(46, 20), Position = UDim2.fromOffset(5, 54),
+    BackgroundColor3 = INPUT, Text = lockState and "🔒" or "🔓",
+    TextSize = 9, ZIndex = 12,
+})
+corner(LockBtn, 5)
+local lockStroke = stroke(LockBtn, BORDER, 1, 0.4)
+
+local SaveBtn = btn(adjCard, {
+    Size = UDim2.fromOffset(64, 20), Position = UDim2.fromOffset(56, 54),
+    BackgroundColor3 = ACCENT, Text = "GUARDAR", Font = FH,
+    TextSize = 7, TextColor3 = WHITE, ZIndex = 12,
+})
+corner(SaveBtn, 5)
+stroke(SaveBtn, GLOW, 1, 0.2)
+
+-- MOTOR (y=107, card h=56)
+section(SettingsPanel, 107, "MOTOR")
+local motorCard = card(SettingsPanel, 122, 56)
+
+local function settingsRow(parent, y, text, get, set)
+    label(parent, {
+        Text = text, Font = FB, TextSize = 8, TextColor3 = WHITE,
+        Position = UDim2.fromOffset(5, y), Size = UDim2.new(0, 148, 0, 18), ZIndex = 12,
+    })
+    local t = makeToggle(parent, 152, y - 1, function(v) set(v) end)
+    t.set(get())
+    return t
+end
+
+PwrSwitchToggle = settingsRow(motorCard, 2, "Power Switch", function()
+    return cfg.powerSwitch
+end, function(v)
+    cfg.powerSwitch = v
+    refreshPower()
+    saveCfg()
+end)
+
+MaxToggle = settingsRow(motorCard, 22, "Max Mode (burst 5)", function()
+    return cfg.maxMode
+end, function(v)
+    cfg.maxMode = v
+    if v then
+        cfg.burst = 5
+    else
+        cfg.burst = 3
+    end
+    saveCfg()
+end)
+
+label(motorCard, {
+    Text = "Auto-Stop seg", Font = FB, TextSize = 7, TextColor3 = DIM,
+    Position = UDim2.fromOffset(5, 40), Size = UDim2.new(0, 70, 0, 14), ZIndex = 12,
+})
+
+-- EXTRAS (y=182, card h=74)
+section(SettingsPanel, 182, "EXTRAS")
+local extrasCard = card(SettingsPanel, 197, 74)
+
+GodToggle = settingsRow(extrasCard, 2, "God Mode", function()
+    return cfg.godMode
+end, function(v)
+    cfg.godMode = v
+    if v then
+        startGod()
+    else
+        stopGod()
+    end
+    saveCfg()
+end)
+
+DecalToggle = settingsRow(extrasCard, 24, "Anti-Decal", function()
+    return cfg.antiDecal
+end, function(v)
+    cfg.antiDecal = v
+    if v then doAntiDecal() end
+    saveCfg()
+end)
+
+TagToggle = settingsRow(extrasCard, 46, "Tag Overhead", function()
+    return cfg.overheadTag
+end, function(v)
+    cfg.overheadTag = v
+    if v then
+        attachTag()
+    else
+        removeTag()
+    end
+    saveCfg()
+end)
+
+-- ═══ BARRA MINIMIZADA ═══
+CollapsedFrame = New("Frame", {
+    Name = "Collapsed", Size = UDim2.fromOffset(210, 46),
+    Position = UDim2.new(cfg.posXS, cfg.posX, cfg.posYS, cfg.posY),
+    AnchorPoint = Vector2.new(0.5, 0.5), BackgroundColor3 = BG,
+    BorderSizePixel = 0, ClipsDescendants = true, Active = true,
+    Visible = false, ZIndex = 20, Parent = Root,
+})
+corner(CollapsedFrame, 11)
+stroke(CollapsedFrame, BORDER, 1.4, 0.15)
+
+label(CollapsedFrame, {
+    Text = "◆ OBSIDIAN", Font = FH, TextSize = 9, TextColor3 = GLOW,
+    Position = UDim2.fromOffset(32, 3), Size = UDim2.fromOffset(72, 12), ZIndex = 21,
+})
+CollapsedPing = label(CollapsedFrame, {
+    Text = "0ms", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(32, 16), Size = UDim2.fromOffset(30, 10), ZIndex = 21,
+})
+CollapsedFps = label(CollapsedFrame, {
+    Text = "0fps", Font = F, TextSize = 6, TextColor3 = DIM,
+    Position = UDim2.fromOffset(64, 16), Size = UDim2.fromOffset(30, 10), ZIndex = 21,
+})
+CollapsedStatus = label(CollapsedFrame, {
+    Text = "INACTIVO", Font = FB, TextSize = 7, TextColor3 = DIM,
+    Position = UDim2.fromOffset(32, 29), Size = UDim2.fromOffset(100, 12), ZIndex = 21,
+})
+
+local ExpandBtn = btn(CollapsedFrame, {
+    Size = UDim2.fromOffset(26, 26), Position = UDim2.fromOffset(3, 10),
+    BackgroundColor3 = INPUT, Text = "+", Font = FH,
+    TextSize = 14, TextColor3 = GLOW, ZIndex = 22,
+})
+corner(ExpandBtn, 6)
+stroke(ExpandBtn, BORDER, 1, 0.35)
+
+local CollClose = btn(CollapsedFrame, {
+    Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -29, 0, 10),
+    BackgroundColor3 = Color3.fromRGB(65, 20, 38), Text = "✕", Font = FH,
+    TextSize = 10, TextColor3 = Color3.fromRGB(255, 95, 95), ZIndex = 22,
+})
+corner(CollClose, 6)
+stroke(CollClose, Color3.fromRGB(120, 30, 50), 1, 0.2)
+
+local collToggle = makeToggle(CollapsedFrame, 122, 13, function(v)
+    if setRunning then setRunning(v) end
+end)
+
+-- ═══ STATUS ═══
+applyStatusVisual = function()
+    if fireserving then
+        StatusDot.BackgroundColor3 = GREEN
+        StatusLabel.Text = "PACKET ACTIVO"
+        StatusLabel.TextColor3 = GREEN
+        BigPowerBtn.Text = "■  DESACTIVAR PACKET"
+        BigPowerBtn.BackgroundColor3 = Color3.fromRGB(90, 30, 60)
+        bigBtnStroke.Color = GLOW
+    else
+        if isGrabbing then
+            StatusDot.BackgroundColor3 = GLOW
+            StatusLabel.Text = "CARRY BRAINROT"
+            StatusLabel.TextColor3 = GLOW
+        else
+            StatusDot.BackgroundColor3 = DIM
+            StatusLabel.Text = "INACTIVO"
+            StatusLabel.TextColor3 = DIM
+        end
+        BigPowerBtn.Text = "▶  ACTIVAR PACKET"
+        BigPowerBtn.BackgroundColor3 = ACCENT
+        bigBtnStroke.Color = BORDER
+    end
+end
+
+updateCollapsedVisual = function()
+    if CollapsedStatus then
+        if fireserving then
+            CollapsedStatus.Text = "ACTIVO · " .. math.floor(curPower)
+            CollapsedStatus.TextColor3 = GREEN
+        elseif isGrabbing then
+            CollapsedStatus.Text = "CARRY BRAINROT"
+            CollapsedStatus.TextColor3 = GLOW
+        else
+            CollapsedStatus.Text = "INACTIVO"
+            CollapsedStatus.TextColor3 = DIM
+        end
+    end
+    collToggle.set(fireserving)
+end
+
+-- ═══ SETTERS ═══
+setRunning = function(v)
+    v = v and true or false
+    if v then
+        if not (Event and Event.Parent) then resolveEvent() end
+        if not (Event and Event.Parent) then
+            if StatusLabel then
+                StatusLabel.Text = "SIN REMOTO"
+                StatusLabel.TextColor3 = DIM
+            end
+            collToggle.set(false)
+            return
+        end
+        startFireServer()
+    else
+        stopFireServer()
+    end
+    cfg.packetOn = fireserving
+    collToggle.set(fireserving)
+    applyStatusVisual()
+    updateCollapsedVisual()
+    if cfg.cfAutoPacket then
+        if fireserving then
+            startCFrame()
+        else
+            stopCFrame()
+        end
+    end
+    saveCfg()
+end
+
+setSteal = function(v)
+    v = v and true or false
+    cfg.stealOn = v
+    if v then
+        startAutoSteal()
+    else
+        stopAutoSteal()
+    end
+    StealToggle.set(v)
+    saveCfg()
+end
+
+setCFWalk = function(v)
+    v = v and true or false
+    cfg.cfWalk = v
+    if v then
+        if cfg.cfAutoPacket then
+            if fireserving then startCFrame() end
+        else
+            startCFrame()
+        end
+    else
+        stopCFrame()
+    end
+    CFWalkToggle.set(v)
+    saveCfg()
+end
+
+-- ═══ EVENTS ═══
+track(BigPowerBtn.Activated, function()
+    setRunning(not fireserving)
+end)
+
+track(CarryMinus.Activated, function()
+    cfg.grabPower = math.clamp(cfg.grabPower - 1000, 1000, 200000)
+    CarryBox.Text = tostring(math.floor(cfg.grabPower))
+    refreshPower()
+    saveCfg()
+end)
+
+track(CarryPlus.Activated, function()
+    cfg.grabPower = math.clamp(cfg.grabPower + 1000, 1000, 200000)
+    CarryBox.Text = tostring(math.floor(cfg.grabPower))
+    refreshPower()
+    saveCfg()
+end)
+
+track(IdleMinus.Activated, function()
+    cfg.idlePower = math.clamp(cfg.idlePower - 1000, 1000, 200000)
+    IdleBox.Text = tostring(math.floor(cfg.idlePower))
+    refreshPower()
+    saveCfg()
+end)
+
+track(IdlePlus.Activated, function()
+    cfg.idlePower = math.clamp(cfg.idlePower + 1000, 1000, 200000)
+    IdleBox.Text = tostring(math.floor(cfg.idlePower))
+    refreshPower()
+    saveCfg()
+end)
+
+track(CarryBox.FocusLost, function()
+    local n = tonumber(CarryBox.Text)
+    if n then
+        cfg.grabPower = math.clamp(math.floor(n), 1000, 200000)
+    end
+    CarryBox.Text = tostring(math.floor(cfg.grabPower))
+    refreshPower()
+    saveCfg()
+end)
+
+track(IdleBox.FocusLost, function()
+    local n = tonumber(IdleBox.Text)
+    if n then
+        cfg.idlePower = math.clamp(math.floor(n), 1000, 200000)
+    end
+    IdleBox.Text = tostring(math.floor(cfg.idlePower))
+    refreshPower()
+    saveCfg()
+end)
+
+track(AutoStopBox.FocusLost, function()
+    cfg.autoStop = math.max(0, tonumber(AutoStopBox.Text) or 0)
+    AutoStopBox.Text = tostring(cfg.autoStop)
+    saveCfg()
+end)
+
+track(StealRadiusBox.FocusLost, function()
+    local n = tonumber(StealRadiusBox.Text)
+    if n then
+        cfg.stealRadius = math.clamp(math.floor(n), 5, 300)
+    end
+    StealRadiusBox.Text = tostring(cfg.stealRadius)
+    saveCfg()
+end)
+
+track(StudsBox.FocusLost, function()
+    local n = tonumber(StudsBox.Text)
+    if n then
+        cfg.cfStuds = math.clamp(n, 1, 500)
+    end
+    StudsBox.Text = tostring(cfg.cfStuds)
+    saveCfg()
+end)
+
+track(DelayBox.FocusLost, function()
+    local n = tonumber(DelayBox.Text)
+    if n then
+        cfg.cfDelay = math.clamp(n, 0.01, 5)
+    end
+    DelayBox.Text = tostring(cfg.cfDelay)
+    saveCfg()
+end)
+
+local function bumpScale(d)
+    cfg.uiScale = math.clamp(math.floor((cfg.uiScale + d) * 100 + 0.5) / 100, 0.5, 1.5)
+    RootScale.Scale = cfg.uiScale
+    ScaleLabel.Text = math.floor(cfg.uiScale * 100) .. "%"
+    saveCfg()
+end
+track(SM.Activated, function() bumpScale(-0.05) end)
+track(SP.Activated, function() bumpScale(0.05) end)
+
+track(LockBtn.Activated, function()
+    lockState = not lockState
+    cfg.locked = lockState
+    if lockState then
+        LockBtn.Text = "🔒"
+        LockBtn.BackgroundColor3 = ACCENT
+        lockStroke.Color = GLOW
+    else
+        LockBtn.Text = "🔓"
+        LockBtn.BackgroundColor3 = INPUT
+        lockStroke.Color = BORDER
+    end
+    saveCfg()
+end)
+
+track(SaveBtn.Activated, function()
+    saveCfg()
+    SaveBtn.Text = "OK ✓"
+    task.delay(1, function() SaveBtn.Text = "GUARDAR" end)
+end)
+
+-- ═══ SETTINGS TOGGLE ═══
+local showingSettings = false
+local function toggleSettings()
+    showingSettings = not showingSettings
+    Body.Visible = not showingSettings
+    SettingsPanel.Visible = showingSettings
+    if showingSettings then
+        GearBtn.Text = "←"
+        GearBtn.TextColor3 = GLOW
+    else
+        GearBtn.Text = "⚙"
+        GearBtn.TextColor3 = DIM
+    end
+end
+track(GearBtn.Activated, toggleSettings)
+
+-- ═══ KEYBIND ═══
+local listening = false
+local keybindKb = Enum.KeyCode[cfg.keybind] or Enum.KeyCode.RightControl
+local keybindGp = Enum.KeyCode[cfg.gamepadBind] or Enum.KeyCode.ButtonR2
+
+track(KeyBtn.Activated, function()
+    listening = true
+    KeyBtn.Text = "presiona..."
+    KeyBtn.TextColor3 = GLOW
+    keyStroke.Color = GLOW
+end)
+
+track(UIS.InputBegan, function(input, gpe)
+    if listening then
+        if input.KeyCode ~= Enum.KeyCode.Unknown then
+            local isGp = false
+            local typeName = tostring(input.UserInputType.Name)
+            if typeName:match("^Gamepad") then isGp = true end
+            if isGp then
+                cfg.gamepadBind = input.KeyCode.Name
+                keybindGp = input.KeyCode
+                KeyBtn.Text = "PAD · " .. input.KeyCode.Name
+            else
+                cfg.keybind = input.KeyCode.Name
+                keybindKb = input.KeyCode
+                KeyBtn.Text = input.KeyCode.Name
+            end
+            KeyBtn.TextColor3 = WHITE
+            keyStroke.Color = BORDER
+            listening = false
+            saveCfg()
+        end
+        return
+    end
+    if gpe then return end
+    if UIS:GetFocusedTextBox() then return end
+    if input.KeyCode == keybindKb or input.KeyCode == keybindGp then
+        setRunning(not fireserving)
+    end
+end)
+
+-- ═══ MINIMIZE / EXPAND ═══
+local function setCollapsed(v)
+    cfg.collapsed = v and true or false
+    MainFrame.Visible = not cfg.collapsed
+    CollapsedFrame.Visible = cfg.collapsed
+    saveCfg()
+end
+track(MinBtn.Activated, function() setCollapsed(true) end)
+track(ExpandBtn.Activated, function() setCollapsed(false) end)
+
+-- ═══ CLOSE ═══
+local function doClose()
+    alive = false
+    pcall(stopFireServer)
+    pcall(stopAutoSteal)
+    pcall(stopCFrame)
+    pcall(stopGod)
+    pcall(removeTag)
+    for _, c in ipairs(conns) do
+        pcall(function() c:Disconnect() end)
+    end
+    table.clear(conns)
+    pcall(function() gui:Destroy() end)
+end
+track(CloseBtn.Activated, doClose)
+track(CollClose.Activated, doClose)
+
+-- ═══ DRAG ═══
+local function addDrag(handle, target)
+    local dragging = false
+    local dragStart = Vector3.new(0, 0, 0)
+    local startPos = UDim2.new(0, 0, 0, 0)
+
+    track(handle.InputBegan, function(input)
+        if lockState then return end
+        local t = input.UserInputType
+        if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then
+            dragging = true
+            dragStart = input.Position
+            startPos = target.Position
+        end
+    end)
+
+    track(UIS.InputChanged, function(input)
+        if not dragging then return end
+        local t = input.UserInputType
+        if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseMovement then
+            local d = input.Position - dragStart
+            target.Position = UDim2.new(
+                startPos.X.Scale, startPos.X.Offset + d.X,
+                startPos.Y.Scale, startPos.Y.Offset + d.Y
+            )
+        end
+    end)
+
+    track(UIS.InputEnded, function(input)
+        if not dragging then return end
+        local t = input.UserInputType
+        if t == Enum.UserInputType.Touch or t == Enum.UserInputType.MouseButton1 then
+            dragging = false
+            local p = Root.Position
+            cfg.posXS = p.X.Scale
+            cfg.posX = p.X.Offset
+            cfg.posYS = p.Y.Scale
+            cfg.posY = p.Y.Offset
+            saveCfg()
+        end
+    end)
+end
+
+addDrag(DragHandle, Root)
+addDrag(CollapsedFrame, Root)
+
+-- ═══ GRAB DETECTION ═══
+pcall(function()
+    track(LP:GetAttributeChangedSignal("Stealing"), onGrabChange)
+    if LP.Character then
+        track(LP.Character:GetAttributeChangedSignal("Stealing"), onGrabChange)
+    end
+    track(LP.CharacterAdded, function(ch)
+        task.wait(0.4)
+        pcall(function()
+            track(ch:GetAttributeChangedSignal("Stealing"), onGrabChange)
+        end)
+        local h = ch:WaitForChild("Humanoid", 5)
+        if h then
+            if h.WalkSpeed > 0 then defaultWalkSpeed = h.WalkSpeed end
+        end
+        if cfg.godMode then startGod() end
+        if cfg.overheadTag then
+            task.wait(0.5)
+            attachTag()
+        end
+        onGrabChange()
+    end)
+end)
+
+-- ═══ STATS ═══
+local fpsCount, fpsTime = 0, 0
+track(RunService.Heartbeat, function(dt)
+    if fireserving then
+        local e = math.floor(os.clock() - startTime)
+        TimerLabel.Text = string.format("%02d:%02d", math.floor(e / 60), e % 60)
+    else
+        TimerLabel.Text = "00:00"
+    end
+    fpsCount = fpsCount + 1
+    fpsTime = fpsTime + dt
+    if fpsTime >= 0.5 then
+        local fps = math.floor(fpsCount / fpsTime + 0.5)
+        FpsLabel.Text = fps .. "fps"
+        CollapsedFps.Text = fps .. "fps"
+        fpsCount = 0
+        fpsTime = 0
+    end
+end)
+
+task.spawn(function()
+    while gui.Parent do
+        task.wait(1)
+        pcall(function()
+            local ping = Stats.Network.ServerStatsItem["Data Ping"]:GetValue()
+            local txt = math.floor(ping) .. "ms"
+            PingLabel.Text = txt
+            CollapsedPing.Text = txt
+        end)
+    end
+end)
+
+task.spawn(function()
+    while gui.Parent do
+        local pulse = 0.5 + 0.5 * math.sin(tick() * 2.2)
+        mainStroke.Transparency = 0.08 + 0.14 * pulse
+        innerGlowStroke.Transparency = (fireserving and 0.3 or 0.6) + 0.15 * pulse
+        task.wait(0.05)
+    end
+end)
+
+-- ═══ CLEANUP ═══
+_G.__ObsidianCleanup = function()
+    alive = false
+    pcall(stopFireServer)
+    pcall(stopAutoSteal)
+    pcall(stopCFrame)
+    pcall(stopGod)
+    pcall(removeTag)
+    for _, c in ipairs(conns) do
+        pcall(function() c:Disconnect() end)
+    end
+    table.clear(conns)
+    pcall(function() gui:Destroy() end)
+    _G.__ObsidianCleanup = nil
+end
+_G.__VRX7Cleanup = _G.__ObsidianCleanup
+_G.__MobyCleanup = _G.__ObsidianCleanup
+_G.__MeowlVSCleanup = _G.__ObsidianCleanup
+
+gui.AncestryChanged:Connect(function(_, parent)
+    if not parent then _G.__ObsidianCleanup() end
+end)
+
+-- ═══ INIT ═══
+task.spawn(function()
+    resolveEvent()
+    CarryBox.Text = tostring(math.floor(cfg.grabPower))
+    IdleBox.Text = tostring(math.floor(cfg.idlePower))
+    StealRadiusBox.Text = tostring(cfg.stealRadius)
+    StudsBox.Text = tostring(cfg.cfStuds)
+    DelayBox.Text = tostring(cfg.cfDelay)
+    AutoStopBox.Text = tostring(cfg.autoStop)
+    RootScale.Scale = cfg.uiScale
+    ScaleLabel.Text = math.floor(cfg.uiScale * 100) .. "%"
+    KeyBtn.Text = tostring(cfg.keybind)
+    CFAutoToggle.set(cfg.cfAutoPacket)
+    MaxToggle.set(cfg.maxMode)
+    PwrSwitchToggle.set(cfg.powerSwitch)
+
+    if cfg.antiDecal then doAntiDecal() end
+    if cfg.godMode then startGod() end
+    if cfg.overheadTag then attachTag() end
+
+    applyStatusVisual()
+    updateCollapsedVisual()
+    setCollapsed(cfg.collapsed)
+
+    if cfg.packetOn then setRunning(true) end
+    if cfg.stealOn then
+        StealToggle.set(true)
+        setSteal(true)
+    end
+    if cfg.cfWalk then
+        CFWalkToggle.set(true)
+        setCFWalk(true)
+    end
+
+    refreshPower()
+end)
+
+print("[◆ OBSIDIAN ◆] Cargado · 15 Motores · Compacto 250×368")
